@@ -1,0 +1,417 @@
+```html
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>自动定价计算器</title>
+
+<style>
+    * {
+        box-sizing: border-box;
+    }
+
+    body {
+        font-family: Arial, "Microsoft YaHei", sans-serif;
+        background: #f5f6fa;
+        padding: 40px 20px;
+        margin: 0;
+    }
+
+    .box {
+        max-width: 440px;
+        margin: auto;
+        background: #fff;
+        padding: 25px;
+        border-radius: 12px;
+        box-shadow: 0 5px 20px rgba(0, 0, 0, 0.1);
+    }
+
+    h2 {
+        text-align: center;
+        margin-top: 0;
+        margin-bottom: 25px;
+    }
+
+    label {
+        display: block;
+        margin-top: 15px;
+        margin-bottom: 6px;
+        font-weight: bold;
+    }
+
+    input {
+        width: 100%;
+        padding: 11px;
+        border: 1px solid #ddd;
+        border-radius: 6px;
+        font-size: 16px;
+    }
+
+    input:focus {
+        outline: none;
+        border-color: #999;
+    }
+
+    .result {
+        margin-top: 20px;
+        padding: 15px;
+        background: #f1f2f6;
+        border-radius: 8px;
+        line-height: 1.8;
+    }
+
+    .result p {
+        margin: 6px 0;
+    }
+
+    .result hr {
+        border: 0;
+        border-top: 1px solid #ddd;
+        margin: 12px 0;
+    }
+
+    .highlight {
+        font-size: 18px;
+    }
+
+    .income {
+        font-size: 20px;
+        font-weight: bold;
+    }
+
+    .profit {
+        font-size: 20px;
+        font-weight: bold;
+    }
+
+    .fee-detail {
+        color: #555;
+    }
+</style>
+</head>
+
+<body>
+
+<div class="box">
+
+    <h2>自动定价计算器</h2>
+
+    <label>成本（元）</label>
+    <input
+        type="number"
+        id="cost"
+        value="1"
+        step="0.01"
+        min="0"
+    >
+
+    <label>目标利润率（%）</label>
+    <input
+        type="number"
+        id="profit"
+        value="5"
+        step="0.1"
+        min="0"
+    >
+
+    <label>曝光加速服务费（%）</label>
+    <input
+        type="number"
+        id="exposureFee"
+        value="0.5"
+        step="0.01"
+        min="0"
+    >
+
+    <div class="result">
+
+        <p class="highlight">
+            理论售价：
+            <b id="raw">-</b> 元
+        </p>
+
+        <p class="highlight">
+            挂单售价（进位）：
+            <b id="final">-</b> 元
+        </p>
+
+        <hr>
+
+        <p class="fee-detail">
+            普通手续费 0.6%：
+            <b id="fee1">-</b> 元
+        </p>
+
+        <p class="fee-detail">
+            普通手续费 1%：
+            <b id="fee2">-</b> 元
+        </p>
+
+        <p class="fee-detail">
+            曝光加速服务费
+            <span id="exposureRate">0.50%</span>：
+            <b id="feeExposure">-</b> 元
+        </p>
+
+        <p>
+            全部手续费合计：
+            <b id="feeTotal">-</b> 元
+        </p>
+
+        <hr>
+
+        <p class="income">
+            实际到手价：
+            <b id="income">-</b> 元
+        </p>
+
+        <p class="profit">
+            实际利润：
+            <b id="realProfit">-</b> 元
+        </p>
+
+        <p class="profit">
+            实际利润率：
+            <b id="real">-</b>
+        </p>
+
+    </div>
+</div>
+
+
+<script>
+
+/*
+ * 金额向上取到 0.01 元
+ */
+function ceilCent(value) {
+    return Math.ceil((value - 1e-10) * 100) / 100;
+}
+
+
+/*
+ * 计算手续费
+ *
+ * 每一笔手续费：
+ * 1. 独立计算
+ * 2. 独立向上取到 0.01 元
+ */
+function calculateFees(price, exposureRate) {
+
+    // 普通手续费 0.6%
+    let fee1 = ceilCent(price * 0.006);
+
+    // 普通手续费 1%
+    let fee2 = ceilCent(price * 0.01);
+
+    // 曝光加速服务费
+    let feeExposure = ceilCent(price * exposureRate);
+
+    // 总手续费
+    let feeTotal = fee1 + fee2 + feeExposure;
+
+    return {
+        fee1: fee1,
+        fee2: fee2,
+        feeExposure: feeExposure,
+        feeTotal: feeTotal
+    };
+}
+
+
+/*
+ * 主计算函数
+ */
+function calc() {
+
+    let cost =
+        parseFloat(document.getElementById("cost").value) || 0;
+
+    let profitRate =
+        (parseFloat(document.getElementById("profit").value) || 0) / 100;
+
+    /*
+     * 用户输入：
+     *
+     * 0.5 = 0.5%
+     * 1.24 = 1.24%
+     *
+     * 转换成：
+     *
+     * 0.005
+     * 0.0124
+     */
+    let exposureRate =
+        (parseFloat(document.getElementById("exposureFee").value) || 0) / 100;
+
+
+    // 成本无效
+    if (cost <= 0) {
+
+        document.getElementById("raw").innerText = "-";
+        document.getElementById("final").innerText = "-";
+
+        document.getElementById("fee1").innerText = "-";
+        document.getElementById("fee2").innerText = "-";
+        document.getElementById("feeExposure").innerText = "-";
+        document.getElementById("feeTotal").innerText = "-";
+
+        document.getElementById("income").innerText = "-";
+        document.getElementById("realProfit").innerText = "-";
+        document.getElementById("real").innerText = "-";
+
+        return;
+    }
+
+
+    /*
+     * 目标利润
+     */
+    let targetProfit =
+        cost * profitRate;
+
+
+    /*
+     * 初始售价
+     */
+    let price =
+        cost + targetProfit;
+
+
+    /*
+     * 迭代计算售价
+     */
+    for (let i = 0; i < 20; i++) {
+
+        let fees = calculateFees(
+            price,
+            exposureRate
+        );
+
+        price =
+            cost +
+            targetProfit +
+            fees.feeTotal;
+    }
+
+
+    /*
+     * 最终挂单售价
+     * 向上进位到 0.01 元
+     */
+    let finalPrice =
+        ceilCent(price);
+
+
+    /*
+     * 按最终售价重新计算实际手续费
+     */
+    let fees =
+        calculateFees(
+            finalPrice,
+            exposureRate
+        );
+
+
+    let fee1 =
+        fees.fee1;
+
+    let fee2 =
+        fees.fee2;
+
+    let feeExposure =
+        fees.feeExposure;
+
+    let feeTotal =
+        fees.feeTotal;
+
+
+    /*
+     * 实际到手价
+     */
+    let income =
+        finalPrice - feeTotal;
+
+
+    /*
+     * 实际利润
+     */
+    let realProfit =
+        income - cost;
+
+
+    /*
+     * 实际利润率
+     */
+    let realRate =
+        (realProfit / cost) * 100;
+
+
+    /*
+     * 显示曝光费率
+     */
+    let exposureRateText =
+        (exposureRate * 100).toFixed(2) + "%";
+
+
+    /*
+     * 输出结果
+     */
+    document.getElementById("raw").innerText =
+        price.toFixed(4);
+
+    document.getElementById("final").innerText =
+        finalPrice.toFixed(2);
+
+    document.getElementById("fee1").innerText =
+        fee1.toFixed(2);
+
+    document.getElementById("fee2").innerText =
+        fee2.toFixed(2);
+
+    document.getElementById("exposureRate").innerText =
+        exposureRateText;
+
+    document.getElementById("feeExposure").innerText =
+        feeExposure.toFixed(2);
+
+    document.getElementById("feeTotal").innerText =
+        feeTotal.toFixed(2);
+
+    document.getElementById("income").innerText =
+        income.toFixed(2);
+
+    document.getElementById("realProfit").innerText =
+        realProfit.toFixed(2);
+
+    document.getElementById("real").innerText =
+        realRate.toFixed(2) + "%";
+}
+
+
+/*
+ * 实时监听
+ */
+document
+    .querySelectorAll("input")
+    .forEach(function(element) {
+
+        element.addEventListener(
+            "input",
+            calc
+        );
+
+    });
+
+
+/*
+ * 初始化
+ */
+calc();
+
+</script>
+
+</body>
+</html>
+```
